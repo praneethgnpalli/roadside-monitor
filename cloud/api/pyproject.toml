@@ -1,0 +1,17 @@
+[project]
+name = "roadmon-api"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "pydantic",
+  "pydantic-settings",
+  "boto3",
+  "psycopg[binary]",
+  "psycopg-pool",
+  "python-jose[cryptography]",
+]
+
+[dependency-groups]
+dev = ["ruff", "pytest"]

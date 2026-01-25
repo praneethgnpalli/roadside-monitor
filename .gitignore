@@ -1,0 +1,7 @@
+cloud/.env
+cloud/.env.*
+**/.env
+**/.env.*
+**/__pycache__/**
+.idea
+.venv

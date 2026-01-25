@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     s3_bucket: str
     s3_region: str = "us-east-1"
     s3_endpoint: str | None = None
-    s3_access_key_id: str
-    s3_secret_access_key: str
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
 
     presigned_put_ttl_seconds: int = 900
     signed_url_ttl_seconds: int = 600

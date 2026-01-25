@@ -146,3 +146,103 @@ def get_event(event_id):
             (str(event_id),),
         )
         return cur.fetchone()
+
+
+from psycopg.rows import dict_row
+
+def query_events(
+    start_ts: str | None,
+    end_ts: str | None,
+    zone: str | None,
+    min_mph: float | None,
+    min_db: float | None,
+    limit: int = 200,
+    offset: int = 0,
+):
+    where = []
+    params = {}
+
+    if start_ts:
+        where.append("e.ts_start >= %(start_ts)s")
+        params["start_ts"] = start_ts
+    if end_ts:
+        where.append("e.ts_start <= %(end_ts)s")
+        params["end_ts"] = end_ts
+    if zone:
+        where.append("e.zone = %(zone)s")
+        params["zone"] = zone
+    if min_mph is not None:
+        where.append("COALESCE(e.mph_max, 0) >= %(min_mph)s")
+        params["min_mph"] = float(min_mph)
+    if min_db is not None:
+        where.append("COALESCE(e.db_peak, 0) >= %(min_db)s")
+        params["min_db"] = float(min_db)
+
+    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+
+    sql = f"""
+      SELECT
+        e.event_id, e.device_id, e.ts_start, e.ts_end, e.zone, e.direction,
+        e.vehicle_count, e.mph_max, e.mph_median, e.mph_conf, e.db_peak, e.db_duration_s,
+        e.status,
+        m.clip_status, m.thumb_status, m.clip_key, m.thumb_key
+      FROM events e
+      LEFT JOIN media m ON m.event_id = e.event_id
+      {where_sql}
+      ORDER BY e.ts_start DESC
+      LIMIT %(limit)s OFFSET %(offset)s
+    """
+    params["limit"] = int(limit)
+    params["offset"] = int(offset)
+
+    with pool.connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+            return [dict(r) for r in rows]
+
+
+def stats_by_day(days: int = 14):
+    sql = """
+      SELECT
+        date_trunc('day', ts_start)::date AS day,
+        COUNT(*) AS events,
+        MAX(mph_max) AS max_mph,
+        AVG(COALESCE(mph_max,0)) AS avg_mph
+      FROM events
+      WHERE ts_start >= now() - (%s || ' days')::interval
+      GROUP BY 1
+      ORDER BY 1 ASC
+    """
+    with pool.connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, (int(days),))
+            rows = cur.fetchall()
+            return [dict(r) for r in rows]
+
+import json
+
+import json
+
+def audit_log(actor: str, action: str, resource_type: str, resource_id: str | None, ip: str | None, detail: dict | None):
+    detail = detail or {}
+    sql = """
+      INSERT INTO audit_log(actor, action, resource_type, resource_id, ip, detail)
+      VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+    """
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, (actor, action, resource_type, resource_id, ip, json.dumps(detail)))
+
+from psycopg.rows import dict_row
+
+def list_audit(limit: int = 100, offset: int = 0):
+    sql = """
+      SELECT ts, actor, action, resource_type, resource_id, ip, detail
+      FROM audit_log
+      ORDER BY ts DESC
+      LIMIT %s OFFSET %s
+    """
+    with pool.connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, (int(limit), int(offset)))
+            return [dict(r) for r in cur.fetchall()]

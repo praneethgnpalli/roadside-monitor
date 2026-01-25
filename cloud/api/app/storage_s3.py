@@ -3,19 +3,23 @@ from botocore.config import Config
 from app.settings import settings
 
 
+import boto3
+from botocore.config import Config
+from app.settings import settings
+
 def _client():
-    cfg = Config(
-        retries={"max_attempts": 5, "mode": "standard"},
-        s3={"addressing_style": "path"},  # good compatibility; fine for AWS too
-    )
-    return boto3.client(
-        "s3",
+    cfg = Config(retries={"max_attempts": 5, "mode": "standard"}, s3={"addressing_style": "path"})
+    kwargs = dict(
         region_name=settings.s3_region,
         endpoint_url=settings.s3_endpoint or None,
-        aws_access_key_id=settings.s3_access_key_id,
-        aws_secret_access_key=settings.s3_secret_access_key,
         config=cfg,
     )
+    # Only pass explicit keys if provided; otherwise boto3 reads /run/aws/credentials via AWS_PROFILE
+    if settings.s3_access_key_id and settings.s3_secret_access_key:
+        kwargs["aws_access_key_id"] = settings.s3_access_key_id
+        kwargs["aws_secret_access_key"] = settings.s3_secret_access_key
+    return boto3.client("s3", **kwargs)
+
 
 
 def presign_put(key: str, content_type: str) -> str:

@@ -35,3 +35,35 @@ def require_device(request: Request) -> str:
     if not device_id:
         raise HTTPException(status_code=400, detail="Missing x-device-id")
     return device_id
+
+from fastapi import Request
+
+def require_user_sse(request: Request, creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
+    # 1) Normal Authorization header (curl, etc.)
+    if creds:
+        try:
+            claims = jwt.decode(
+                creds.credentials,
+                settings.jwt_secret,
+                algorithms=["HS256"],
+                issuer=settings.jwt_issuer,
+            )
+            return claims["sub"]
+        except Exception:
+            raise HTTPException(status_code=401, detail="Invalid token")
+
+    # 2) Browser EventSource fallback: token in query param
+    token = request.query_params.get("token")
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing token")
+
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=["HS256"],
+            issuer=settings.jwt_issuer,
+        )
+        return claims["sub"]
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
